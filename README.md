@@ -1,4 +1,4 @@
-# devise.cr
+# devise.cr [![CI](https://github.com/OrelSokolov/devise.cr/actions/workflows/ci.yml/badge.svg)](https://github.com/OrelSokolov/devise.cr/actions/workflows/ci.yml)
 
 A Crystal port of **Devise 4.9.4** — Rails authentication: models,
 sessions, controllers/routes, mailer, OmniAuth and test helpers.

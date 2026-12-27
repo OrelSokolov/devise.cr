@@ -1,0 +1,110 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Library "build": type-check the shard and every spec file for each
+  # desktop target. --no-codegen needs no cross toolchain, only the
+  # target-specific stdlib bindings (flags like :windows / :darwin).
+  compile:
+    name: Compile ${{ matrix.target }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - x86_64-linux-gnu
+          - aarch64-linux-gnu
+          - x86_64-apple-darwin
+          - aarch64-apple-darwin
+          - x86_64-pc-windows-msvc
+          - aarch64-pc-windows-msvc
+    steps:
+      - uses: actions/checkout@v7
+      - uses: crystal-lang/install-crystal@v1
+      - run: shards install
+      - name: Type-check shard and specs
+        run: |
+          set -e
+          crystal build --no-codegen --target "${{ matrix.target }}" src/devise_cr.cr
+          for spec in spec/*_spec.cr; do
+            crystal build --no-codegen --target "${{ matrix.target }}" "$spec"
+          done
+
+  # Full oracle spec suite natively on the three desktop OSes. The suite
+  # replays oracle/expected.yml against a live PostgreSQL: tables are
+  # created by the specs themselves, only the test database must exist
+  # (connection is taken from DEVISE_TEST_URL, the unix-socket default is
+  # for local dev).
+  spec:
+    name: Spec on ${{ matrix.os }} (crystal ${{ matrix.crystal }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, crystal: latest, pg_url: "postgres://postgres:postgres@localhost:5432/crails_devise_test" }
+          - { os: ubuntu-latest, crystal: "1.21", pg_url: "postgres://postgres:postgres@localhost:5432/crails_devise_test" } # minimum from shard.yml
+          - { os: macos-latest, crystal: latest, pg_url: "postgres://runner@localhost:5432/crails_devise_test" }
+          - { os: windows-latest, crystal: latest, pg_url: "postgres://postgres:postgres@localhost:5432/crails_devise_test" }
+    env:
+      DEVISE_TEST_URL: ${{ matrix.pg_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: crystal-lang/install-crystal@v1
+        with:
+          crystal: ${{ matrix.crystal }}
+      - run: shards install
+
+      # PostgreSQL preinstalled on ubuntu-latest images, service stopped.
+      - name: Start PostgreSQL (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo systemctl start postgresql
+          sudo -u postgres psql -c "ALTER USER postgres PASSWORD 'postgres'"
+          sudo -u postgres createdb crails_devise_test
+
+      # macOS has no preinstalled server; initdb runs as the `runner`
+      # user, so the runner login is a superuser out of the box.
+      - name: Start PostgreSQL (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          brew install postgresql@16
+          echo "$(brew --prefix postgresql@16)/bin" >> "$GITHUB_PATH"
+          brew services start postgresql@16
+          for i in {1..30}; do pg_isready -h localhost -p 5432 >/dev/null 2>&1 && break; sleep 2; done
+          pg_isready -h localhost -p 5432
+          createdb crails_devise_test
+
+      # choco installs PostgreSQL 16 with the service auto-started
+      # (user postgres / password postgres).
+      - name: Start PostgreSQL (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          choco install postgresql16 --params '/Password:postgres' -y
+          $pg = "C:\Program Files\PostgreSQL\16\bin"
+          $ready = $false
+          for ($i = 0; $i -lt 30; $i++) {
+            & "$pg\pg_isready" -h localhost -p 5432; if ($LASTEXITCODE -eq 0) { $ready = $true; break }
+            Start-Sleep -Seconds 2
+          }
+          if (-not $ready) { throw "PostgreSQL did not come up" }
+          $env:PGPASSWORD = 'postgres'
+          & "$pg\createdb" -U postgres -h localhost crails_devise_test
+          if ($LASTEXITCODE -ne 0) { throw "createdb failed" }
+
+      - run: crystal spec
