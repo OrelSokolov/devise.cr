@@ -47,7 +47,11 @@ jobs:
   # replays oracle/expected.yml against a live PostgreSQL: tables are
   # created by the specs themselves, only the test database must exist
   # (connection is taken from DEVISE_TEST_URL, the unix-socket default is
-  # for local dev).
+  # for local dev). Windows connects by explicit IPv4: Crystal resolves
+  # `localhost` to ::1 there, while the choco PostgreSQL service listens
+  # on 127.0.0.1 only (the spec process died at establish_connection in
+  # ~25s with no spec annotations — active_record.cr's CI hit the same
+  # thing and standardized on 127.0.0.1).
   spec:
     name: Spec on ${{ matrix.os }} (crystal ${{ matrix.crystal }})
     runs-on: ${{ matrix.os }}
@@ -59,7 +63,7 @@ jobs:
           - { os: ubuntu-latest, crystal: latest, pg_url: "postgres://postgres:postgres@localhost:5432/crails_devise_test" }
           - { os: ubuntu-latest, crystal: "1.21", pg_url: "postgres://postgres:postgres@localhost:5432/crails_devise_test" } # minimum from shard.yml
           - { os: macos-latest, crystal: latest, pg_url: "postgres://runner@localhost:5432/crails_devise_test" }
-          - { os: windows-latest, crystal: latest, pg_url: "postgres://postgres:postgres@localhost:5432/crails_devise_test" }
+          - { os: windows-latest, crystal: latest, pg_url: "postgres://postgres:postgres@127.0.0.1:5432/crails_devise_test" }
     env:
       DEVISE_TEST_URL: ${{ matrix.pg_url }}
     steps:
