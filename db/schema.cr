@@ -13,6 +13,17 @@ ActiveRecord::Schema[8.1].define(version: 0) do
     t.datetime "updated_at"
   end
 
+  # Sessions/JWT unit specs: own table (the th_users pattern) — spec files
+  # load in readdir order, a shared users table made the fixtures depend
+  # on oracle_spec.cr loading first.
+  create_table "sess_users", force: :cascade do |t|
+    t.string "email"
+    t.string "encrypted_password"
+    t.datetime "remember_created_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at"
+  end
+
   create_table "members", force: :cascade do |t|
     t.string "email", null: false
     t.string "encrypted_password", null: false

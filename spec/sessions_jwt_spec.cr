@@ -10,11 +10,15 @@ SESSIONS_TEST_URL = ENV["DEVISE_TEST_URL"]? ||
                     "postgres://root@/crails_as_test?host=/var/run/postgresql"
 
 ActiveRecord::Base.establish_connection(SESSIONS_TEST_URL)
-# Fresh-database bootstrap — same users DDL as oracle_spec (IF NOT EXISTS,
-# idempotent whichever spec file loads first; spec file order is readdir,
-# not guaranteed), plus the JWT module's own table.
+# Own table (the th_users pattern): spec files load in readdir order (NOT
+# sorted — ext4/NTFS differ from the macOS order), and a shared users
+# table made this file's top-level fixture depend on oracle_spec.cr
+# loading FIRST: its `DELETE FROM users` then wiped sess@e.co and every
+# current_user lookup returned nil (ubuntu CI). A private table makes the
+# file order-independent. Fresh-database bootstrap: CI creates the test
+# DB empty — CREATE IF NOT EXISTS, plus the JWT module's own table.
 ActiveRecord::Base.connection.exec(<<-SQL)
-  CREATE TABLE IF NOT EXISTS users (
+  CREATE TABLE IF NOT EXISTS sess_users (
     id BIGSERIAL PRIMARY KEY,
     email VARCHAR,
     encrypted_password VARCHAR,
@@ -33,13 +37,11 @@ ActiveRecord::Base.connection.exec(<<-SQL)
     created_at TIMESTAMP NOT NULL DEFAULT now()
   )
 SQL
-# NOTE: no full `DELETE FROM users` here — this file may load before
-# oracle_spec.cr whose top-level fixtures must survive.
-ActiveRecord::Base.connection.exec("DELETE FROM users WHERE email LIKE 'sess%'")
+ActiveRecord::Base.connection.exec("DELETE FROM sess_users")
 ActiveRecord::Base.connection.exec("DELETE FROM devise_refresh_tokens")
 
 class SessionUser < ActiveRecord::Base
-  set_table_name "users"
+  set_table_name "sess_users"
   devise :database_authenticatable, :validatable
 end
 
