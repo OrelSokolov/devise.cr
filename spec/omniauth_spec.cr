@@ -27,6 +27,21 @@ OA_TEST_URL = ENV["DEVISE_TEST_URL"]? ||
            "postgres://root@/crails_as_test?host=/var/run/postgresql"
 
 ActiveRecord::Base.establish_connection(OA_TEST_URL)
+# Fresh-database bootstrap — see oracle_spec.cr (CI starts with an empty DB).
+ActiveRecord::Base.connection.exec(<<-SQL)
+  CREATE TABLE IF NOT EXISTS oauth_users (
+    id BIGSERIAL PRIMARY KEY,
+    provider VARCHAR,
+    uid VARCHAR,
+    email VARCHAR,
+    encrypted_password VARCHAR NOT NULL DEFAULT '',
+    name VARCHAR,
+    image VARCHAR,
+    remember_created_at TIMESTAMP,
+    created_at TIMESTAMP NOT NULL DEFAULT now(),
+    updated_at TIMESTAMP
+  )
+SQL
 ActiveRecord::Base.connection.exec("DELETE FROM oauth_users")
 
 class OauthUser < ActiveRecord::Base

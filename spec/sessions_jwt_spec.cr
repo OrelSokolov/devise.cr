@@ -10,8 +10,31 @@ SESSIONS_TEST_URL = ENV["DEVISE_TEST_URL"]? ||
                     "postgres://root@/crails_as_test?host=/var/run/postgresql"
 
 ActiveRecord::Base.establish_connection(SESSIONS_TEST_URL)
-# NOTE: no full `DELETE FROM users` here — spec files run alphabetically, and
-# this one loads after oracle_spec.cr whose top-level fixtures must survive.
+# Fresh-database bootstrap — same users DDL as oracle_spec (IF NOT EXISTS,
+# idempotent whichever spec file loads first; spec file order is readdir,
+# not guaranteed), plus the JWT module's own table.
+ActiveRecord::Base.connection.exec(<<-SQL)
+  CREATE TABLE IF NOT EXISTS users (
+    id BIGSERIAL PRIMARY KEY,
+    email VARCHAR,
+    encrypted_password VARCHAR,
+    remember_created_at TIMESTAMP,
+    created_at TIMESTAMP NOT NULL DEFAULT now(),
+    updated_at TIMESTAMP
+  )
+SQL
+ActiveRecord::Base.connection.exec(<<-SQL)
+  CREATE TABLE IF NOT EXISTS devise_refresh_tokens (
+    id BIGSERIAL PRIMARY KEY,
+    user_id BIGINT NOT NULL,
+    token_hash VARCHAR NOT NULL,
+    expires_at TIMESTAMP NOT NULL,
+    revoked_at TIMESTAMP,
+    created_at TIMESTAMP NOT NULL DEFAULT now()
+  )
+SQL
+# NOTE: no full `DELETE FROM users` here — this file may load before
+# oracle_spec.cr whose top-level fixtures must survive.
 ActiveRecord::Base.connection.exec("DELETE FROM users WHERE email LIKE 'sess%'")
 ActiveRecord::Base.connection.exec("DELETE FROM devise_refresh_tokens")
 

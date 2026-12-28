@@ -115,6 +115,7 @@ end
 describe "devise i18n oracle (ru locale file)" do
   it "loads a community-style locale and switches lookups" do
     path = "#{__DIR__}/../tmp/devise_ru_spec.yml"
+    Dir.mkdir_p(File.dirname(path)) # tmp/ is gitignored: absent on a fresh checkout (CI)
     File.write(path, RU_YML)
     Devise.load_locale(path)
     Devise::I18n.loaded_locales.should contain("ru")

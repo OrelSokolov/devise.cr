@@ -26,6 +26,43 @@ TEST_URL = ENV["DEVISE_TEST_URL"]? ||
            "postgres://root@/crails_as_test?host=/var/run/postgresql"
 
 ActiveRecord::Base.establish_connection(TEST_URL)
+# Fresh-database bootstrap (CI creates the test DB empty; locally the
+# tables may pre-exist from dev runs): IF NOT EXISTS is a no-op on a
+# long-lived DB, on a fresh one it replaces the manual pre-creation the
+# suite used to depend on. Same pattern as http_oracle_spec/th_users.
+ActiveRecord::Base.connection.exec(<<-SQL)
+  CREATE TABLE IF NOT EXISTS users (
+    id BIGSERIAL PRIMARY KEY,
+    email VARCHAR,
+    encrypted_password VARCHAR,
+    remember_created_at TIMESTAMP,
+    created_at TIMESTAMP NOT NULL DEFAULT now(),
+    updated_at TIMESTAMP
+  )
+SQL
+ActiveRecord::Base.connection.exec(<<-SQL)
+  CREATE TABLE IF NOT EXISTS members (
+    id BIGSERIAL PRIMARY KEY,
+    email VARCHAR NOT NULL,
+    encrypted_password VARCHAR NOT NULL,
+    reset_password_token VARCHAR,
+    reset_password_sent_at TIMESTAMP,
+    confirmation_token VARCHAR,
+    confirmed_at TIMESTAMP,
+    confirmation_sent_at TIMESTAMP,
+    unconfirmed_email VARCHAR,
+    failed_attempts INTEGER NOT NULL DEFAULT 0,
+    unlock_token VARCHAR,
+    locked_at TIMESTAMP,
+    sign_in_count INTEGER,
+    current_sign_in_at TIMESTAMP,
+    last_sign_in_at TIMESTAMP,
+    current_sign_in_ip VARCHAR,
+    last_sign_in_ip VARCHAR,
+    created_at TIMESTAMP NOT NULL DEFAULT now(),
+    updated_at TIMESTAMP
+  )
+SQL
 ActiveRecord::Base.connection.exec("DELETE FROM users")
 ActiveRecord::Base.connection.exec("DELETE FROM members")
 
