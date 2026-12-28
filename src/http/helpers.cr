@@ -53,8 +53,14 @@ module Devise
 
       def devise_sign_out(scope : String = Devise.default_scope) : Nil
         mapping = Devise.mapping(scope)
+        # The forget-target must be read BEFORE the session key is
+        # dropped: after the deletion Devise.current falls back to the
+        # remember cookie, auto-signs-in (helpers.cr re-establishes the
+        # session key) — and the sign-out silently did not stick, the
+        # session came back alive. Warden's logout reads the user first.
+        user = Devise.current(self, scope)
         session.delete(__devise_session_key(scope))
-        if (user = Devise.current(self, scope)) && mapping &&
+        if user && mapping &&
            mapping.modules.includes?(:rememberable)
           forget_values = {} of String => ::ActiveRecord::Value
           forget_values["remember_created_at"] = nil

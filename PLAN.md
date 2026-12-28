@@ -322,7 +322,8 @@ th_users_id_seq под oracle-кейс th_warden_key_id).
 
 ### Прочее
 
-- `db/schema.yml` + таблица th_users (фикстуры test-helpers-зеркала).
+- `db/schema.cr` + таблица th_users (фикстуры test-helpers-зеркала;
+  active_record 0.2 codegen input, yml-формат удалён апстримом).
 - Порядок спеков: `crystal spec` компилирует spec-файлы в порядке readdir
   (не отсортированном) — спеки не должны делить таблицы между файлами
   (th_users для этого и заведена).
