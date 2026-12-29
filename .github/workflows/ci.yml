@@ -111,4 +111,17 @@ jobs:
           & "$pg\createdb" -U postgres -h localhost crails_devise_test
           if ($LASTEXITCODE -ne 0) { throw "createdb failed" }
 
+      # active_record_cr links crystal-sqlite3 into every model-bearing
+      # binary. MSVC needs an import library the runner image does not
+      # ship; vcpkg provides sqlite3.lib for the link step (found via
+      # LIB) and sqlite3.dll for the run (found via PATH).
+      - name: Link SQLite3 (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          vcpkg install sqlite3:x64-windows
+          $root = Split-Path -Parent (Get-Command vcpkg.exe).Source
+          "LIB=$root\installed\x64-windows\lib;$env:LIB" >> $env:GITHUB_ENV
+          "$root\installed\x64-windows\bin" >> $env:GITHUB_PATH
+
       - run: crystal spec
