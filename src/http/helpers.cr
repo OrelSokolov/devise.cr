@@ -109,6 +109,23 @@ module Devise
       def __devise_new_session_path : String
         "#{__devise_mapping.path_prefix}/sign_in"
       end
+
+      # CRails fake mode (CRAILS_FAKE=1 / `bin/<app> fake`, seeder in
+      # railties_cr): auto-login the fake user BEFORE any app filter —
+      # authenticate_user! sees a ready warden session and the login form
+      # never shows. ENV contract with railties: CRAILS_FAKE enables,
+      # CRAILS_FAKE_USER_ID is published by the seeder (default 1, the
+      # first users row). Outside fake mode the filter is a no-op from
+      # its first line; an app without devise (no mapping) is skipped.
+      def __devise_fake_login : Nil
+        return unless ENV["CRAILS_FAKE"]? == "1"
+        return unless Devise.mapping(Devise.default_scope)
+        return if session[__devise_session_key]?
+        id = ENV["CRAILS_FAKE_USER_ID"]?.try(&.to_i64?) || 1_i64
+        # Key format as written by devise_sign_in ([[id], authenticatable_salt]);
+        # the read path (Devise.current) only checks the id — no salt needed.
+        session[__devise_session_key] = [[id], ""].to_json
+      end
     end
   end
 
@@ -168,7 +185,10 @@ module Devise
 end
 
 # Хелперы доступны всем контроллерам (гем: Devise.add_controller_helpers
-# расширяет ApplicationController).
+# расширяет ApplicationController). Фильтр автологина fake-режима —
+# УРОВНЯ Base: наследуется всеми контроллерами и срабатывает РАНЬШЕ
+# app-фильтров (фильтры предков идут первыми в __run_before_filters).
 class ActionController::Base
   include Devise::Controllers::Helpers
+  before_action :__devise_fake_login
 end

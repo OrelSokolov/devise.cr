@@ -1,6 +1,6 @@
 ---
 name: devise_cr
-version: 0.1.2
+version: 0.1.3
 crystal: ">= 1.21.0"
 dependencies:
   active_record_cr:
